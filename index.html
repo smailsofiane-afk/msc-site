@@ -142,6 +142,8 @@ ol.steps span{color:var(--muted);font-size:.98rem}
 .docs ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
 .docs li{position:relative;padding-left:28px;font-size:.95rem;line-height:1.45}
 .docs li::before{content:"";position:absolute;left:0;top:2px;width:18px;height:18px;border:2px solid var(--blue);border-radius:5px}
+.masque{display:none!important}
+.plaq-corr{background:none;border:0;padding:0;font:inherit;font-size:.9rem;color:var(--link);text-decoration:underline;cursor:pointer}
 .plaq{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:-4px}
 .plaq-btn{background:var(--navy);color:#fff;border:0;cursor:pointer;font-family:inherit;padding:11px 16px;font-size:.95rem}
 .plaq-btn[disabled]{opacity:.6;cursor:progress}
@@ -677,44 +679,79 @@ footer .logo{color:var(--blue)}
 })();
 </script>
 <script>
-/* Lecture automatique de la plaque : appelle /api/plaque (fonction Netlify) et préremplit le formulaire. */
+/* Lecture automatique de la plaque : appelle /api/plaque (fonction Netlify) et remplit seul
+   marque/modèle, puissance fiscale, date de 1re mise en circulation et genre.
+   Ces champs restent cachés ; ils n'apparaissent que si la recherche échoue ou si le client veut corriger. */
 (function(){
   var $=function(i){return document.getElementById(i)};
   function pd(s){var m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s||'');if(!m)return false;var d=new Date(+m[3],+m[2]-1,+m[1]);return d.getDate()==+m[1]&&d.getMonth()==+m[2]-1}
-  function set(id,val){var el=$(id);if(!el||!val)return;el.value=val;el.dispatchEvent(new Event('input',{bubbles:true}))}
-  var cibles={
-    's-plaque':function(d){set('s-veh',[d.marque,d.modele].join(' ').trim());set('s-cv',d.cv);var dm=(d.dmc||'').replace(/-/g,'/');if(pd(dm))set('s-dmc',dm)},
+  function set(id,val){var el=$(id);if(!el)return;el.value=val||'';el.dispatchEvent(new Event('input',{bubbles:true}))}
+  var MANUELS={'s-plaque':['s-veh','s-cv','s-dmc'],'t-plaque':['t-veh'],'c-plaque':['c-cv','c-dmc','c-genre']};
+  var REMPLIR={
+    's-plaque':function(d,dm){set('s-veh',[d.marque,d.modele].join(' ').trim());set('s-cv',d.cv);set('s-dmc',pd(dm)?dm:'')},
     't-plaque':function(d){set('t-veh',[d.marque,d.modele].join(' ').trim())},
-    'c-plaque':function(d){set('c-cv',d.cv);var dm=(d.dmc||'').replace(/-/g,'/');if(pd(dm))set('c-dmc',dm);var g=$('c-genre');if(g&&d.genre){g.value=d.genre==='VP'?'VP':(d.genre==='CTTE'?'CTTE':'AUTRE');g.dispatchEvent(new Event('change',{bubbles:true}))}}
+    'c-plaque':function(d,dm){set('c-cv',d.cv);set('c-dmc',pd(dm)?dm:'');var g=$('c-genre');if(g){g.value=d.genre==='VP'?'VP':(d.genre==='CTTE'?'CTTE':'AUTRE');g.dispatchEvent(new Event('change',{bubbles:true}))}}
   };
-  Object.keys(cibles).forEach(function(id){
-    var inp=$(id);if(!inp)return;
+  var UI={};
+  function cacher(pid,on){MANUELS[pid].forEach(function(id){var l=$(id)&&$(id).closest('label');if(l)l.classList.toggle('masque',on)})}
+  Object.keys(MANUELS).forEach(function(pid){
+    var inp=$(pid);if(!inp)return;
     var row=inp.closest('.row')||inp.closest('label');
     var box=document.createElement('div');box.className='plaq';
     var b=document.createElement('button');b.type='button';b.className='btn plaq-btn';b.textContent='Trouver mon véhicule';
     var st=document.createElement('span');st.className='plaq-st';st.setAttribute('role','status');st.setAttribute('aria-live','polite');
-    box.appendChild(b);box.appendChild(st);row.parentNode.insertBefore(box,row.nextSibling);
-    function msg(t,ok){st.textContent=t;st.className='plaq-st'+(ok?' ok':'')}
-    b.addEventListener('click',function(){
-      var p=(inp.value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-      if(p.length<5){msg('Saisissez d’abord la plaque, par exemple AB-123-CD.');inp.focus();return}
-      b.disabled=true;msg('Recherche en cours…');
-      fetch('/api/plaque?p='+encodeURIComponent(p)).then(function(r){
-        var ct=r.headers.get('content-type')||'';
-        if(ct.indexOf('json')<0)throw {code:'indispo'};
-        return r.json().then(function(j){if(!r.ok)throw {code:j.error||'erreur'};return j});
-      }).then(function(d){
-        var champ=cibles[id](d);
-        var info=[d.marque,d.modele].join(' ').trim();if(d.cv)info+=', '+d.cv+' CV';if(d.dmc)info+=', '+d.dmc.replace(/-/g,'/');
-        msg('Véhicule trouvé : '+info+'. Vérifiez les champs remplis.',true);
-      }).catch(function(e){
-        var c=e&&e.code;
-        msg(c==='introuvable'||c==='plaque_invalide'?'Plaque introuvable : vérifiez-la ou complétez les champs à la main.':
-            c==='quota'?'Recherche automatique momentanément indisponible : complétez les champs à la main.':
-            'Recherche automatique indisponible : complétez les champs à la main.');
-      }).then(function(){b.disabled=false});
+    var corr=document.createElement('button');corr.type='button';corr.className='plaq-corr';corr.textContent='Corriger les informations';corr.hidden=true;
+    box.appendChild(b);box.appendChild(st);box.appendChild(corr);row.parentNode.insertBefore(box,row.nextSibling);
+    UI[pid]={b:b,st:st,corr:corr};
+    cacher(pid,true);
+    b.addEventListener('click',function(){chercher(pid)});
+    corr.addEventListener('click',function(){cacher(pid,false);corr.hidden=true});
+    inp.addEventListener('input',function(){
+      MANUELS[pid].forEach(function(id){if(id!=='c-genre')set(id,'')});
+      st.textContent='';st.className='plaq-st';corr.hidden=true;cacher(pid,true);
     });
   });
+  function msg(pid,t,ok){var u=UI[pid];u.st.textContent=t;u.st.className='plaq-st'+(ok?' ok':'')}
+  function chercher(pid){
+    var u=UI[pid],inp=$(pid);
+    var p=(inp.value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(p.length<5){msg(pid,'Saisissez d’abord la plaque, par exemple AB-123-CD.');inp.focus();return Promise.resolve(false)}
+    u.b.disabled=true;msg(pid,'Recherche de votre véhicule…');
+    return fetch('/api/plaque?p='+encodeURIComponent(p)).then(function(r){
+      var ct=r.headers.get('content-type')||'';
+      if(ct.indexOf('json')<0)throw {code:'indispo'};
+      return r.json().then(function(j){if(!r.ok)throw {code:j.error||'erreur'};return j});
+    }).then(function(d){
+      var dm=(d.dmc||'').replace(/-/g,'/');
+      REMPLIR[pid](d,dm);
+      var info=[d.marque,d.modele].join(' ').trim();if(d.cv)info+=', '+d.cv+' CV';if(pd(dm))info+=', mis en circulation le '+dm;
+      msg(pid,'Véhicule trouvé : '+info+'.',true);
+      u.corr.hidden=false;cacher(pid,true);
+      return true;
+    }).catch(function(e){
+      var c=e&&e.code;
+      msg(pid,(c==='introuvable'||c==='plaque_invalide'?'Plaque introuvable.':'Recherche automatique indisponible.')+' Complétez les informations ci-dessous.');
+      cacher(pid,false);u.corr.hidden=true;
+      return false;
+    }).then(function(ok){u.b.disabled=false;return ok});
+  }
+  /* « Voir mon estimation » : si le véhicule n'a pas encore été recherché, on lance la recherche d'abord. */
+  var relance=false;
+  document.addEventListener('click',function(e){
+    if(!e.target.closest||!e.target.closest('#s-calc'))return;
+    if(relance){relance=false;return}
+    var t=$('s-type').value,pid=null,manque=false;
+    if(t==='auto'){pid='s-plaque';manque=!$('s-cv').value||!$('s-dmc').value}
+    else if(t==='temp'){pid='t-plaque';manque=!$('t-veh').value}
+    else if(t==='carte'&&$('s-dem').value==='Changement de titulaire'){pid='c-plaque';manque=!$('c-cv').value||!$('c-dmc').value}
+    if(!pid||!manque)return;
+    var champsVisibles=MANUELS[pid].some(function(id){var l=$(id).closest('label');return l&&!l.classList.contains('masque')});
+    if(champsVisibles)return;
+    var p=($(pid).value||'').replace(/[^A-Za-z0-9]/g,'');
+    if(p.length<5&&t==='temp')return;
+    e.preventDefault();e.stopImmediatePropagation();
+    chercher(pid).then(function(){relance=true;$('s-calc').click()});
+  },true);
 })();
 </script>
 </body>
