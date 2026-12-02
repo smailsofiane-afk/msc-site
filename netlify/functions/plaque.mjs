@@ -27,7 +27,7 @@ export default async (req) => {
     if (r.status === 429) return json({ error: 'quota' }, 429);
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || j.error || !j.data) return json({ error: 'introuvable' }, 404);
-    const d = j.data;
+        const d = Object.fromEntries(Object.entries(j.data).map(([k, v]) => [k.replace(/^AWN_/, ''), v]));
     return json({
       marque: d.marque || '',
       modele: d.modele || '',
