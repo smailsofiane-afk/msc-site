@@ -1,4 +1,4 @@
-// Recherche d'un véhicule à partir de sa plaque (API Plaque Immatriculation, via RapidAPI).
+// Recherche  d'un véhicule à partir de sa plaque (API Plaque Immatriculation, via RapidAPI).
 // La clé reste sur le serveur : elle est lue dans la variable d'environnement PLAQUE_API_KEY de Netlify.
 const HOST = 'api-de-plaque-d-immatriculation-france.p.rapidapi.com';
 
