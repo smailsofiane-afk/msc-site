@@ -744,9 +744,17 @@ footer .logo{color:var(--blue)}
   var REMPLIR={
     's-plaque':function(d,dm){set('s-veh',[d.marque,d.modele].join(' ').trim());set('s-cv',d.cv);set('s-dmc',pd(dm)?dm:'')},
     't-plaque':function(d){set('t-veh',[d.marque,d.modele].join(' ').trim())},
-    'c-plaque':function(d,dm){set('c-cv',d.cv);set('c-dmc',pd(dm)?dm:'');var g=$('c-genre');if(g){g.value=d.genre==='VP'?'VP':(d.genre==='CTTE'?'CTTE':'AUTRE');g.dispatchEvent(new Event('change',{bubbles:true}))}}
+    'c-plaque':function(d,dm){set('c-cv',d.cv);set('c-dmc',pd(dm)?dm:'');var g=$('c-genre');if(g){var gj=genreJ1(d);genreInconnu=!gj;g.value=gj||'VP';g.dispatchEvent(new Event('change',{bubbles:true}))}}
   };
-  var UI={};
+  /* Genre (case J.1) : accepte « CTTE », « ctte », « Camionnette », « VU », « Derive VP »…,
+     quel que soit le nom du champ renvoyé par la fonction plaque. */
+  function genreJ1(d){
+    var g=String(d.genre||d.genre_national||d.genreNational||d.genre_vcg||d.genreVCG||d.j1||d.J1||d.type||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+    if(/CTTE|CAMIONNETTE|\bVU\b|UTILITAIRE|DERIV/.test(g))return 'CTTE';
+    if(/^VP\b|PARTICULI/.test(g))return 'VP';
+    return g?'AUTRE':null;
+  }
+  var UI={},genreInconnu=false;
   function cacher(pid,on){MANUELS[pid].forEach(function(id){var l=$(id)&&$(id).closest('label');if(l)l.classList.toggle('masque',on)})}
   Object.keys(MANUELS).forEach(function(pid){
     var inp=$(pid);if(!inp)return;
@@ -781,6 +789,7 @@ footer .logo{color:var(--blue)}
       var info=[d.marque,d.modele].join(' ').trim();if(d.cv)info+=', '+d.cv+' CV';if(pd(dm))info+=', mis en circulation le '+dm;
       msg(pid,'Véhicule trouvé : '+info+'.',true);
       u.corr.hidden=false;cacher(pid,true);
+      if(pid==='c-plaque'&&genreInconnu){var lg=$('c-genre').closest('label');if(lg)lg.classList.remove('masque')}
       return true;
     }).catch(function(e){
       var c=e&&e.code;
