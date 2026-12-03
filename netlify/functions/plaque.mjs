@@ -27,7 +27,7 @@ export default async (req) => {
     if (r.status === 429) return json({ error: 'quota' }, 429);
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || j.error || !j.data) return json({ error: 'introuvable' }, 404);
-        const d = Object.fromEntries(Object.entries(j.data).map(([k, v]) => [k.replace(/^AWN_/, ''), v]));
+    const d = Object.fromEntries(Object.entries(j.data).map(([k, v]) => [k.replace(/^AWN_/, ''), v]));
     return json({
       marque: d.marque || '',
       modele: d.modele || '',
@@ -35,7 +35,12 @@ export default async (req) => {
       cv: d.puissance_fiscale || '',
       dmc: d.date_mise_en_circulation || '',
       energie: d.energie || '',
-      genre: d.genre || '',
+      // Genre (case J.1) : l'API peut le donner sous plusieurs noms et sous forme de code (VP, CAM, CTTE…)
+      // ou de libellé (« CAMIONNETTE (PTAC ≤ 3.5 TONNES) »). On renvoie tout, la page fait le tri.
+      genre: d.genre || d.genreVCGNGC || '',
+      genre_cg: d.genre_carte_grise || '',
+      genre_label: d.genre_label || '',
+      carrosserie: d.carrosserie || '',
     });
   } catch (e) {
     return json({ error: 'service' }, 502);
