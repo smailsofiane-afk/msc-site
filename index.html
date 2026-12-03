@@ -531,7 +531,10 @@ footer .logo{color:var(--blue)}
     jeune:80, resil:50, sinistre:20, interruption:15, parCv:5,
     /* Sans antécédents (0 mois assuré sur 36) : prix de départ au tiers simple, les autres formules suivent la même proportion. */
     sansAntecedent:80,
-    crmMin:0.50, crmMax:3.50, ecart:0.15
+    crmMin:0.50, crmMax:3.50, ecart:0.15,
+    /* Majoration TOUS RISQUES selon l'âge du véhicule (date de 1re mise en circulation).
+       max = âge maximum en années, coef = multiplicateur. Au-delà du dernier palier : pas de majoration. */
+    ageTR:[{max:3,coef:1.95},{max:7,coef:1.4}]
   };
   /* CARTE GRISE (changement de titulaire) :
      P.6 x prix du cheval fiscal de la région (code postal), divisé par 2 à partir de 10 ans, + taxes fixes + frais du cabinet. */
@@ -638,6 +641,8 @@ footer .logo{color:var(--blue)}
     if(age===null)manque.push('date de naissance');
     if(perm===null)manque.push('date du permis');
     if(mois===null||isNaN(mois))manque.push('mois assurés');
+    var ageVeh=years(v('s-dmc'));
+    if(ageVeh===null)manque.push('date de 1re mise en circulation');
     if(manque.length)return {manque:manque};
     if(cv>GRILLE.cvMax)return {horsGrille:true};
     var c=Math.min(GRILLE.crmMax,Math.max(GRILLE.crmMin,crm));
@@ -652,8 +657,10 @@ footer .logo{color:var(--blue)}
     var ratio=sans?GRILLE.sansAntecedent/GRILLE.base['Tiers simple']:(c/GRILLE.refCrm);
     var f=ratio*(1+pct/100);
     var out={};
+    var coefTR=1;
+    for(var ai=0;ai<GRILLE.ageTR.length;ai++){if(ageVeh<GRILLE.ageTR[ai].max){coefTR=GRILLE.ageTR[ai].coef;break}}
     Object.keys(GRILLE.base).forEach(function(k){
-      var p=GRILLE.base[k]*f;
+      var p=GRILLE.base[k]*f*(k==='Tous risques'?coefTR:1);
       var lo=r5(p*(1-GRILLE.ecart)),hi=r5(p*(1+GRILLE.ecart));
       if(sans){var plancher=r5(GRILLE.base[k]*GRILLE.sansAntecedent/GRILLE.base['Tiers simple']);if(lo<plancher){lo=plancher;if(hi<lo)hi=lo}}
       out[k]={min:lo,max:hi};
