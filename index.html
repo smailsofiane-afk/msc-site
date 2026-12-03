@@ -749,8 +749,8 @@ footer .logo{color:var(--blue)}
   /* Genre (case J.1) : accepte « CTTE », « ctte », « Camionnette », « VU », « Derive VP »…,
      quel que soit le nom du champ renvoyé par la fonction plaque. */
   function genreJ1(d){
-    var g=String(d.genre||d.genre_national||d.genreNational||d.genre_vcg||d.genreVCG||d.j1||d.J1||d.type||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
-    if(/CTTE|CAMIONNETTE|\bVU\b|UTILITAIRE|DERIV/.test(g))return 'CTTE';
+    var g=String(d.genre_cg||d.genre||d.genre_label||d.genre_national||d.genreNational||d.genre_vcg||d.genreVCG||d.j1||d.J1||d.type||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+    if(/CTTE|CAMIONNETTE|^CAM\b|\bVU\b|UTILITAIRE|DERIV/.test(g))return 'CTTE';
     if(/^VP\b|PARTICULI/.test(g))return 'VP';
     return g?'AUTRE':null;
   }
