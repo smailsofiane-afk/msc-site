@@ -1,4 +1,4 @@
-// Recherche  d'un véhicule à partir de sa plaque (API Plaque Immatriculation, via RapidAPI).
+// Recherche d'un véhicule à partir de sa plaque (API Plaque Immatriculation, via RapidAPI).
 // La clé reste sur le serveur : elle est lue dans la variable d'environnement PLAQUE_API_KEY de Netlify.
 const HOST = 'api-de-plaque-d-immatriculation-france.p.rapidapi.com';
 
@@ -9,9 +9,13 @@ function json(body, status = 200) {
   });
 }
 
+// Plaque réduite à ses lettres et chiffres, pour comparer ce qu'on a demandé et ce que l'API renvoie.
+const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const txt = (v) => String(v ?? '').trim();
+
 export default async (req) => {
   const url = new URL(req.url);
-  const raw = (url.searchParams.get('p') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const raw = norm(url.searchParams.get('p'));
   if (!/^[A-Z0-9]{5,10}$/.test(raw)) return json({ error: 'plaque_invalide' }, 400);
 
   const key = (globalThis.Netlify && Netlify.env && Netlify.env.get('PLAQUE_API_KEY')) || process.env.PLAQUE_API_KEY;
@@ -26,21 +30,37 @@ export default async (req) => {
     });
     if (r.status === 429) return json({ error: 'quota' }, 429);
     const j = await r.json().catch(() => null);
-    if (!r.ok || !j || j.error || !j.data) return json({ error: 'introuvable' }, 404);
+
+    // Visible dans Netlify > Logs > Functions : la réponse brute de l'API, pour comprendre un résultat étrange.
+    console.log('plaque', plaque, 'statut', r.status, JSON.stringify(j).slice(0, 1500));
+
+    if (!r.ok || !j || !j.data || typeof j.data !== 'object') return json({ error: 'introuvable' }, 404);
     const d = Object.fromEntries(Object.entries(j.data).map(([k, v]) => [k.replace(/^AWN_/, ''), v]));
+
+    // 1. L'API signale souvent l'échec dans un champ « erreur » (en français), à côté de données vides ou par défaut.
+    const erreur = txt(j.error) || txt(j.erreur) || txt(d.error) || txt(d.erreur) || txt(d.message_erreur);
+    if (erreur) return json({ error: 'introuvable' }, 404);
+
+    // 2. La plaque renvoyée doit être celle demandée : sinon ce sont des données d'exemple ou un autre véhicule.
+    const rendue = norm(d.immat || d.immatriculation || d.plaque || d.numero_immatriculation);
+    if (rendue && rendue !== raw) return json({ error: 'introuvable' }, 404);
+
+    // 3. Sans marque ni modèle, il n'y a pas de véhicule exploitable.
+    if (!txt(d.marque) || !txt(d.modele)) return json({ error: 'introuvable' }, 404);
+
     return json({
-      marque: d.marque || '',
-      modele: d.modele || '',
-      version: d.label || '',
-      cv: d.puissance_fiscale || '',
-      dmc: d.date_mise_en_circulation || '',
-      energie: d.energie || '',
+      marque: txt(d.marque),
+      modele: txt(d.modele),
+      version: txt(d.label),
+      cv: txt(d.puissance_fiscale),
+      dmc: txt(d.date_mise_en_circulation),
+      energie: txt(d.energie),
       // Genre (case J.1) : l'API peut le donner sous plusieurs noms et sous forme de code (VP, CAM, CTTE…)
       // ou de libellé (« CAMIONNETTE (PTAC ≤ 3.5 TONNES) »). On renvoie tout, la page fait le tri.
-      genre: d.genre || d.genreVCGNGC || '',
-      genre_cg: d.genre_carte_grise || '',
-      genre_label: d.genre_label || '',
-      carrosserie: d.carrosserie || '',
+      genre: txt(d.genre || d.genreVCGNGC),
+      genre_cg: txt(d.genre_carte_grise),
+      genre_label: txt(d.genre_label),
+      carrosserie: txt(d.carrosserie),
     });
   } catch (e) {
     return json({ error: 'service' }, 502);
