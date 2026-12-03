@@ -12,6 +12,13 @@ function json(body, status = 200) {
 // Plaque réduite à ses lettres et chiffres, pour comparer ce qu'on a demandé et ce que l'API renvoie.
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const txt = (v) => String(v ?? '').trim();
+// Un champ d'erreur ne compte que s'il contient vraiment quelque chose : false, 0, null ou "" veulent dire « pas d'erreur ».
+const err = (v) => {
+  if (v === true) return 'true';
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  return /^(false|0|ok|null|none|aucune?)$/i.test(s) ? '' : s;
+};
 
 export default async (req) => {
   const url = new URL(req.url);
@@ -38,7 +45,7 @@ export default async (req) => {
     const d = Object.fromEntries(Object.entries(j.data).map(([k, v]) => [k.replace(/^AWN_/, ''), v]));
 
     // 1. L'API signale souvent l'échec dans un champ « erreur » (en français), à côté de données vides ou par défaut.
-    const erreur = txt(j.error) || txt(j.erreur) || txt(d.error) || txt(d.erreur) || txt(d.message_erreur);
+    const erreur = err(j.error) || err(j.erreur) || err(d.error) || err(d.erreur) || err(d.message_erreur);
     if (erreur) return json({ error: 'introuvable' }, 404);
 
     // 2. La plaque renvoyée doit être celle demandée : sinon ce sont des données d'exemple ou un autre véhicule.
