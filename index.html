@@ -405,7 +405,7 @@ footer .logo{color:var(--blue)}
           <div class="row">
             <label>Date de 1re mise en circulation (case B)<input id="c-dmc" class="dt" type="text" inputmode="numeric" placeholder="JJ/MM/AAAA" maxlength="10" autocomplete="off"></label>
             <label>Genre du véhicule (case J.1)
-              <select id="c-genre"><option value="VP">VP : voiture particulière</option><option value="CTTE">CTTE : camionnette</option><option value="AUTRE">Autre</option></select>
+              <select id="c-genre"><option value="VP">VP : voiture particulière</option><option value="CTTE">CTTE : camionnette</option><option value="VASPD">VASP dérivé VP (2 places)</option><option value="VASP">VASP autre (camping-car…)</option><option value="AUTRE">Autre</option></select>
             </label>
           </div>
         </div>
@@ -583,7 +583,7 @@ footer .logo{color:var(--blue)}
       var vieux=ag>=CG.ageReduit;
       var taxe=Math.round(cv2*reg.prix*(vieux?0.5:1));
       var lignes=[['Taxe régionale '+reg.nom+' : '+cv2+' CV × '+eur(reg.prix)+(vieux?', divisée par 2 (10 ans et plus)':''),taxe]];
-      if(v('c-genre')==='CTTE')lignes.push(['Taxe véhicule utilitaire (camionnette)',CG.ctte]);
+      if(v('c-genre')==='CTTE'||v('c-genre')==='VASPD')lignes.push(['Taxe véhicule utilitaire ('+(v('c-genre')==='CTTE'?'camionnette':'VASP dérivé VP')+')',CG.ctte]);
       lignes.push(['Taxe de gestion',CG.gestion],['Redevance d’acheminement',CG.acheminement],['Frais de traitement du cabinet',CG.service]);
       var tot=Math.round(lignes.reduce(function(s,l){return s+l[1]},0)*100)/100;
       return {cg:lignes,total:tot,region:reg,docs:piecesCG(v('s-dem'),ag)};
@@ -744,12 +744,15 @@ footer .logo{color:var(--blue)}
   var REMPLIR={
     's-plaque':function(d,dm){set('s-veh',[d.marque,d.modele].join(' ').trim());set('s-cv',d.cv);set('s-dmc',pd(dm)?dm:'')},
     't-plaque':function(d){set('t-veh',[d.marque,d.modele].join(' ').trim())},
-    'c-plaque':function(d,dm){set('c-cv',d.cv);set('c-dmc',pd(dm)?dm:'');var g=$('c-genre');if(g){var gj=genreJ1(d);genreInconnu=!gj;g.value=gj||'VP';g.dispatchEvent(new Event('change',{bubbles:true}))}}
+    'c-plaque':function(d,dm){set('c-cv',d.cv);set('c-dmc',pd(dm)?dm:'');var g=$('c-genre');if(g){var gj=genreJ1(d);genreInconnu=!gj||(gj==='VASP'&&!d.carrosserie);g.value=gj||'VP';g.dispatchEvent(new Event('change',{bubbles:true}))}}
   };
   /* Genre (case J.1) : accepte « CTTE », « ctte », « Camionnette », « VU », « Derive VP »…,
      quel que soit le nom du champ renvoyé par la fonction plaque. */
   function genreJ1(d){
     var g=String(d.genre_cg||d.genre||d.genre_label||d.genre_national||d.genreNational||d.genre_vcg||d.genreVCG||d.j1||d.J1||d.type||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+    var tout=[d.genre_cg,d.genre,d.genre_label,d.carrosserie,d.version].join(' ').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    /* VASP : camping-car / autocaravane = pas de taxe de 34 € ; toute autre carrosserie (BERLINE, CITADINE, DERIV VP…) = VASP dérivé VP. */
+    if(/VASP|SPECIALIS/.test(g))return /CAMPING|AUTOCARAV|CARAVAN/.test(tout)?'VASP':'VASPD';
     if(/CTTE|CAMIONNETTE|^CAM\b|\bVU\b|UTILITAIRE|DERIV/.test(g))return 'CTTE';
     if(/^VP\b|PARTICULI/.test(g))return 'VP';
     return g?'AUTRE':null;
